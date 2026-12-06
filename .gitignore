@@ -1,0 +1,12 @@
+# Local SQLite database created when you run the examples
+*.db
+*.db-journal
+
+# Build output
+/shop
+*.exe
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
