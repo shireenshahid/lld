@@ -2,14 +2,20 @@
 
 Practice exercises for the SOLID principles, written in Go. Each principle gets its own folder with a "before" version (everything in one place) and a refactored version.
 
-| Folder | Principle | Status |
-|--------|-----------|--------|
-| `srp/` | Single Responsibility | Done |
+| Folder | Principle | Example | Status |
+|--------|-----------|---------|--------|
+| [`srp/`](srp/README.md) | Single Responsibility | Placing an order: validate, price, save, email | Done |
+| [`ocp/`](ocp/README.md) | Open/Closed | Checkout with pluggable payment methods | Done |
+| `lsp/` | Liskov Substitution | | Next |
+| `isp/` | Interface Segregation | | To do |
+| `dip/` | Dependency Inversion | | To do |
+
+Each folder has its own README that explains the code before and after the refactor.
 
 ## Prerequisites
 
 1. **Go 1.27 or newer.** Check with `go version`. Download it from <https://go.dev/dl/>.
-2. **A C compiler.** The SQLite driver ([mattn/go-sqlite3](https://github.com/mattn/go-sqlite3)) uses cgo, so Go needs a C compiler to build it.
+2. **A C compiler (SRP example only).** The SQLite driver ([mattn/go-sqlite3](https://github.com/mattn/go-sqlite3)) uses cgo, so Go needs a C compiler to build it.
    - **macOS:** `xcode-select --install`
    - **Ubuntu/Debian:** `sudo apt install build-essential`
    - **Fedora:** `sudo dnf install gcc`
@@ -64,11 +70,36 @@ sqlite3 shop.db "SELECT * FROM orders;"
 
 To start fresh, delete `shop.db`; it is recreated on the next run.
 
+## Running the OCP example
+
+```bash
+go run ./ocp/cmd/checkout
+```
+
+This needs no database, mail server or C compiler. It runs a list of sample payments and refunds through all four payment methods (iDEAL, card, PayPal, Klarna), including some that are meant to fail:
+
+```
+iDEAL: redirecting to bank for order #1001, €50.24
+Card: charging €122.41 for order #1002
+...
+order #1004: payment failed: failed to process payment via card: card payments over €5000 need 3-D Secure
+order #1006: payment failed: invalid payment amount for klarna: klarna orders must be at least €35.00, got €20.00
+order #1007: payment failed: unsupported payment method: bitcoin
+...
+order #1001: refund failed: ideal does not support refunds
+```
+
+The payments are simulated: they print what would happen instead of calling a real provider.
+
 ## Running the tests
 
 ```bash
-go test ./...
+go test ./...            # everything
+go test ./srp/order/ -v  # one example, with test names
+go test ./ocp/payment/ -v
 ```
+
+The SRP repository tests use an in-memory SQLite database, so they also need the C compiler. The other tests need nothing extra.
 
 ## Project structure
 
@@ -76,15 +107,29 @@ go test ./...
 lld/
 ├── go.mod
 ├── README.md
-└── srp/                      Single Responsibility Principle
-    ├── all_in_one.go         "before": one function does everything
-    ├── cmd/shop/main.go      wires everything together and runs it
-    └── order/
-        ├── service.go        OrderService: coordinates the steps
-        ├── validator.go      checks the items
-        ├── pricing.go        calculates the total with VAT
-        ├── order_repo.go     saves orders to SQLite and creates the table
-        └── notifier.go       sends the confirmation email
+├── srp/                      Single Responsibility Principle
+│   ├── README.md             before vs after explained
+│   ├── all_in_one.go         "before": one function does everything
+│   ├── cmd/shop/main.go      wires everything together and runs it
+│   └── order/
+│       ├── service.go        OrderService: coordinates the steps
+│       ├── validator.go      checks the items
+│       ├── pricing.go        calculates the total with VAT
+│       ├── order_repo.go     saves orders to SQLite and creates the table
+│       ├── notifier.go       sends the confirmation email
+│       └── *_test.go         one test file per part
+└── ocp/                      Open/Closed Principle
+    ├── README.md             before vs after explained
+    ├── all_in_one.go         "before": a switch on the method name in every function
+    ├── cmd/checkout/main.go  registers the payment methods and runs sample payments
+    └── payment/
+        ├── payment.go        the Provider, Refunder and Validator interfaces
+        ├── processor.go      Processor: looks up a method and runs it, no switch
+        ├── ideal.go          flat fee, no refunds
+        ├── card.go           percentage fee, €5000 limit
+        ├── paypal.go         percentage fee
+        ├── klarna.go         added later without touching processor.go
+        └── *_test.go         tests per method, plus processor tests with fakes
 ```
 
 ## Troubleshooting
