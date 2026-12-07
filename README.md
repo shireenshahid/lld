@@ -6,8 +6,8 @@ Practice exercises for the SOLID principles, written in Go. Each principle gets 
 |--------|-----------|---------|--------|
 | [`srp/`](srp/README.md) | Single Responsibility | Placing an order: validate, price, save, email | Done |
 | [`ocp/`](ocp/README.md) | Open/Closed | Checkout with pluggable payment methods | Done |
-| `lsp/` | Liskov Substitution | | Next |
-| `isp/` | Interface Segregation | | To do |
+| [`lsp/`](lsp/README.md) | Liskov Substitution | Invoice storage with swappable backends | Done |
+| `isp/` | Interface Segregation | | Next |
 | `dip/` | Dependency Inversion | | To do |
 
 Each folder has its own README that explains the code before and after the refactor.
@@ -91,12 +91,35 @@ order #1001: refund failed: ideal does not support refunds
 
 The payments are simulated: they print what would happen instead of calling a real provider.
 
+## Running the LSP example
+
+```bash
+go run ./lsp/cmd/invoices
+```
+
+It runs the same invoice scenario (publish, correct, preview, withdraw twice) against the disk, memory and cloud stores, then downloads from the read-only archive. All three stores print the same thing:
+
+```
+== disk
+preview: "DRAFTCE #42 EUR 48.40"
+get:     "INVOICE #42 EUR 48.40"
+after withdraw: no invoice for this order
+== memory
+...
+== archive
+get 7: "INVOICE #7 EUR 12.10" <nil>
+get 8: "" no invoice for this order
+```
+
+The disk store writes to a temporary folder that is removed afterwards. The cloud store is simulated in memory.
+
 ## Running the tests
 
 ```bash
-go test ./...            # everything
-go test ./srp/order/ -v  # one example, with test names
+go test ./...              # everything
+go test ./srp/order/ -v    # one example, with test names
 go test ./ocp/payment/ -v
+go test ./lsp/storage/ -v
 ```
 
 The SRP repository tests use an in-memory SQLite database, so they also need the C compiler. The other tests need nothing extra.
@@ -118,18 +141,30 @@ lld/
 │       ├── order_repo.go     saves orders to SQLite and creates the table
 │       ├── notifier.go       sends the confirmation email
 │       └── *_test.go         one test file per part
-└── ocp/                      Open/Closed Principle
+├── ocp/                      Open/Closed Principle
+│   ├── README.md             before vs after explained
+│   ├── all_in_one.go         "before": a switch on the method name in every function
+│   ├── cmd/checkout/main.go  registers the payment methods and runs sample payments
+│   └── payment/
+│       ├── payment.go        the Provider, Refunder and Validator interfaces
+│       ├── processor.go      Processor: looks up a method and runs it, no switch
+│       ├── ideal.go          flat fee, no refunds
+│       ├── card.go           percentage fee, €5000 limit
+│       ├── paypal.go         percentage fee
+│       ├── klarna.go         added later without touching processor.go
+│       └── *_test.go         tests per method, plus processor tests with fakes
+└── lsp/                      Liskov Substitution Principle
     ├── README.md             before vs after explained
-    ├── all_in_one.go         "before": a switch on the method name in every function
-    ├── cmd/checkout/main.go  registers the payment methods and runs sample payments
-    └── payment/
-        ├── payment.go        the Provider, Refunder and Validator interfaces
-        ├── processor.go      Processor: looks up a method and runs it, no switch
-        ├── ideal.go          flat fee, no refunds
-        ├── card.go           percentage fee, €5000 limit
-        ├── paypal.go         percentage fee
-        ├── klarna.go         added later without touching processor.go
-        └── *_test.go         tests per method, plus processor tests with fakes
+    ├── all_in_one.go         "before": stores that compile but break the contract
+    ├── cmd/invoices/main.go  runs the same scenario against every store
+    └── storage/
+        ├── storage.go        the FileReader and FileStore interfaces and their contract
+        ├── disk.go           files in a directory
+        ├── memory.go         in-memory, used in tests
+        ├── cloud.go          simulated S3-style bucket
+        ├── archive.go        read-only, implements FileReader only
+        ├── invoice.go        InvoiceService (needs FileStore) and InvoiceDownloads (needs FileReader)
+        └── *_test.go         one contract test run against every store
 ```
 
 ## Troubleshooting
