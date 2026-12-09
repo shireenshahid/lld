@@ -7,10 +7,12 @@ Practice exercises for the SOLID principles, written in Go. Each principle gets 
 | [`srp/`](srp/README.md) | Single Responsibility | Placing an order: validate, price, save, email | Done |
 | [`ocp/`](ocp/README.md) | Open/Closed | Checkout with pluggable payment methods | Done |
 | [`lsp/`](lsp/README.md) | Liskov Substitution | Invoice storage with swappable backends | Done |
-| `isp/` | Interface Segregation | | Next |
-| `dip/` | Dependency Inversion | | To do |
+| [`isp/`](isp/README.md) | Interface Segregation | Order store used by checkout, webhooks, reminders and reports | Done |
+| `dip/` | Dependency Inversion | | Next |
 
 Each folder has its own README that explains the code before and after the refactor.
+
+> **LSP says don't promise what you can't do. ISP says don't ask for what you won't use.**
 
 ## Prerequisites
 
@@ -113,6 +115,31 @@ get 8: "" no invoice for this order
 
 The disk store writes to a temporary folder that is removed afterwards. The cloud store is simulated in memory.
 
+## Running the ISP example
+
+```bash
+go run ./isp/cmd/shop
+```
+
+One in-memory order store is passed to four parts of the shop (checkout, payment webhook, nightly reminders, revenue report), each of which only sees the methods it asks for:
+
+```
+== Checkout
+placed orders #3 and #4
+rejected order: total must be positive
+
+== Payment webhook
+order #3 marked paid (retry ignored)
+webhook for unknown order: order #999: order not found
+
+== Nightly reminders
+to forgetful@example.com: Order #2 (€35.50) is still waiting for payment.
+1 reminder(s) sent
+
+== Revenue 2026
+...
+```
+
 ## Running the tests
 
 ```bash
@@ -120,6 +147,7 @@ go test ./...              # everything
 go test ./srp/order/ -v    # one example, with test names
 go test ./ocp/payment/ -v
 go test ./lsp/storage/ -v
+go test ./isp/shop/ -v
 ```
 
 The SRP repository tests use an in-memory SQLite database, so they also need the C compiler. The other tests need nothing extra.
@@ -153,18 +181,31 @@ lld/
 │       ├── paypal.go         percentage fee
 │       ├── klarna.go         added later without touching processor.go
 │       └── *_test.go         tests per method, plus processor tests with fakes
-└── lsp/                      Liskov Substitution Principle
+├── lsp/                      Liskov Substitution Principle
+│   ├── README.md             before vs after explained
+│   ├── all_in_one.go         "before": stores that compile but break the contract
+│   ├── cmd/invoices/main.go  runs the same scenario against every store
+│   └── storage/
+│       ├── storage.go        the FileReader and FileStore interfaces and their contract
+│       ├── disk.go           files in a directory
+│       ├── memory.go         in-memory, used in tests
+│       ├── cloud.go          simulated S3-style bucket
+│       ├── archive.go        read-only, implements FileReader only
+│       ├── invoice.go        InvoiceService (needs FileStore) and InvoiceDownloads (needs FileReader)
+│       └── *_test.go         one contract test run against every store
+└── isp/                      Interface Segregation Principle
     ├── README.md             before vs after explained
-    ├── all_in_one.go         "before": stores that compile but break the contract
-    ├── cmd/invoices/main.go  runs the same scenario against every store
-    └── storage/
-        ├── storage.go        the FileReader and FileStore interfaces and their contract
-        ├── disk.go           files in a directory
-        ├── memory.go         in-memory, used in tests
-        ├── cloud.go          simulated S3-style bucket
-        ├── archive.go        read-only, implements FileReader only
-        ├── invoice.go        InvoiceService (needs FileStore) and InvoiceDownloads (needs FileReader)
-        └── *_test.go         one contract test run against every store
+    ├── all_in_one.go         "before": one 8-method OrderStore that everything depends on
+    ├── all_in_one_test.go    the 8-method fake that a 1-method job needs
+    ├── cmd/shop/main.go      one store passed to all four parts of the shop
+    └── shop/
+        ├── order.go          the Order type
+        ├── checkout.go       Checkout, asks for OrderCreator
+        ├── payment_webhook.go  PaymentWebhook, asks for PaidMarker
+        ├── reminder.go       ReminderJob, asks for UnpaidLister
+        ├── revenue_report.go RevenueReport, asks for RevenueSource
+        ├── memory_store.go   implements all of them
+        └── *_test.go         one test file per source file, each with a tiny fake
 ```
 
 ## Troubleshooting

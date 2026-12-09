@@ -198,6 +198,8 @@ The panic and the silent no-op can't happen anymore, because the code that would
 
 Splitting an interface so that types only promise what they can do is the next principle, Interface Segregation. LSP tells you something is wrong; splitting the interface is often how you fix it. The OCP exercise did the same thing: iDEAL can't refund, so it doesn't implement `Refunder`.
 
+**LSP says don't promise what you can't do. ISP says don't ask for what you won't use.**
+
 ---
 
 ## The contract test
