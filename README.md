@@ -8,7 +8,7 @@ Practice exercises for the SOLID principles, written in Go. Each principle gets 
 | [`ocp/`](ocp/README.md) | Open/Closed | Checkout with pluggable payment methods | Done |
 | [`lsp/`](lsp/README.md) | Liskov Substitution | Invoice storage with swappable backends | Done |
 | [`isp/`](isp/README.md) | Interface Segregation | Order store used by checkout, webhooks, reminders and reports | Done |
-| `dip/` | Dependency Inversion | | Next |
+| [`dip/`](dip/README.md) | Dependency Inversion | Order service with a pluggable database and mailer | Done |
 
 Each folder has its own README that explains the code before and after the refactor.
 
@@ -140,6 +140,30 @@ to forgetful@example.com: Order #2 (€35.50) is still waiting for payment.
 ...
 ```
 
+A second demo plugs in a read-only replica for reports and reminders, while writes still go to the main store:
+
+```bash
+go run ./isp/cmd/replica
+```
+
+## Running the DIP example
+
+```bash
+go run ./dip/cmd/shop
+```
+
+`main` creates an in-memory database and a mailer that prints to the console, and passes both into the order service:
+
+```
+to: alice@example.com
+subject: Order confirmed
+
+Thanks for your order #1 (€48.40).
+
+orders in db:
+  #1 alice@example.com €48.40
+```
+
 ## Running the tests
 
 ```bash
@@ -148,6 +172,7 @@ go test ./srp/order/ -v    # one example, with test names
 go test ./ocp/payment/ -v
 go test ./lsp/storage/ -v
 go test ./isp/shop/ -v
+go test ./dip/order/ -v
 ```
 
 The SRP repository tests use an in-memory SQLite database, so they also need the C compiler. The other tests need nothing extra.
@@ -193,19 +218,28 @@ lld/
 │       ├── archive.go        read-only, implements FileReader only
 │       ├── invoice.go        InvoiceService (needs FileStore) and InvoiceDownloads (needs FileReader)
 │       └── *_test.go         one contract test run against every store
-└── isp/                      Interface Segregation Principle
+├── isp/                      Interface Segregation Principle
+│   ├── README.md             before vs after explained
+│   ├── all_in_one.go         "before": one 8-method OrderStore that everything depends on
+│   ├── all_in_one_test.go    the 8-method fake that a 1-method job needs
+│   ├── cmd/shop/main.go      one store passed to all four parts of the shop
+│   ├── cmd/replica/main.go   reports and reminders read from a read-only replica
+│   └── shop/
+│       ├── order.go          the Order type
+│       ├── checkout.go       Checkout, asks for OrderCreator
+│       ├── payment_webhook.go  PaymentWebhook, asks for PaidMarker
+│       ├── reminder.go       ReminderJob, asks for UnpaidLister
+│       ├── revenue_report.go RevenueReport, asks for RevenueSource
+│       ├── memory_store.go   implements all of them
+│       ├── replica_store.go  read-only: only Get, ListUnpaid and RevenueByMonth
+│       └── *_test.go         one test file per source file, each with a tiny fake
+└── dip/                      Dependency Inversion Principle
     ├── README.md             before vs after explained
-    ├── all_in_one.go         "before": one 8-method OrderStore that everything depends on
-    ├── all_in_one_test.go    the 8-method fake that a 1-method job needs
-    ├── cmd/shop/main.go      one store passed to all four parts of the shop
-    └── shop/
-        ├── order.go          the Order type
-        ├── checkout.go       Checkout, asks for OrderCreator
-        ├── payment_webhook.go  PaymentWebhook, asks for PaidMarker
-        ├── reminder.go       ReminderJob, asks for UnpaidLister
-        ├── revenue_report.go RevenueReport, asks for RevenueSource
-        ├── memory_store.go   implements all of them
-        └── *_test.go         one test file per source file, each with a tiny fake
+    ├── all_in_one.go         "before": OrderService creates its own Postgres repo and SMTP mailer
+    ├── cmd/shop/main.go      the only place that knows every package; wires them together
+    ├── order/service.go      the business logic and the Repository and Mailer interfaces it needs
+    ├── memdb/store.go        in-memory Repository
+    └── email/console.go      Mailer that prints instead of sending
 ```
 
 ## Troubleshooting
